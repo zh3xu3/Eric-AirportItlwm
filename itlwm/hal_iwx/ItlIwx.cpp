@@ -5845,15 +5845,26 @@ iwx_load_firmware(struct iwx_softc *sc)
         sc->sc_dmat->deferRecycling();
 #endif
         if (iwx_nic_lock(sc)) {
-            XYLog("SecBoot CPU1 Status: 0x%x, CPU2 Status: 0x%x\n",
-                  iwx_read_umac_prph(sc, IWX_UMAG_SB_CPU_1_STATUS),
-                  iwx_read_umac_prph(sc, IWX_UMAG_SB_CPU_2_STATUS));
-            XYLog("UMAC PC: 0x%x\n",
-                  iwx_read_umac_prph(sc,
-                                     IWX_UREG_UMAC_CURRENT_PC));
-            XYLog("LMAC PC: 0x%x\n",
-                  iwx_read_umac_prph(sc,
-                                     IWX_UREG_LMAC1_CURRENT_PC));
+            uint32_t sb1 = iwx_read_umac_prph(sc, IWX_UMAG_SB_CPU_1_STATUS);
+            uint32_t sb2 = iwx_read_umac_prph(sc, IWX_UMAG_SB_CPU_2_STATUS);
+            uint32_t upc = iwx_read_umac_prph(sc, IWX_UREG_UMAC_CURRENT_PC);
+            uint32_t lpc = iwx_read_umac_prph(sc, IWX_UREG_LMAC1_CURRENT_PC);
+            uint32_t csr_int = IWX_READ(sc, IWX_CSR_INT);
+            uint32_t fh_int = IWX_READ(sc, IWX_CSR_FH_INT_STATUS);
+            uint32_t msix_fh = IWX_READ(sc, IWX_CSR_MSIX_FH_INT_CAUSES_AD);
+            uint32_t msix_hw = IWX_READ(sc, IWX_CSR_MSIX_HW_INT_CAUSES_AD);
+            sc->sc_pcitag->setProperty("AirportItlwm-SecBootCPU1", sb1, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-SecBootCPU2", sb2, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-UMACPC", upc, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-LMACPC", lpc, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-CSRInt", csr_int, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-FHInt", fh_int, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-MSIXFhCauses", msix_fh, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-MSIXHwCauses", msix_hw, 32);
+            XYLog("SecBoot CPU1 Status: 0x%x, CPU2 Status: 0x%x\n", sb1, sb2);
+            XYLog("UMAC PC: 0x%x, LMAC PC: 0x%x\n", upc, lpc);
+            XYLog("INT csr=0x%x fh=0x%x msix_fh=0x%x msix_hw=0x%x\n",
+                  csr_int, fh_int, msix_fh, msix_hw);
             iwx_nic_unlock(sc);
         }
         iwx_ctxt_info_free_paging(sc);
@@ -23904,7 +23915,22 @@ iwx_attach(struct iwx_softc *sc, struct pci_attach_args *pa)
         return false;
     }
 #ifdef AIRPORT_WCL
-    if (IwxBE::pciFamily(pa->pa_tag->configRead16(kIOPCIConfigDeviceID)) != IwxBE::None) {
+    int nomsix = 0;
+    PE_parse_boot_argn("itlwm_nomsix", &nomsix, sizeof(nomsix));
+    bool hasTrueMsix = false;
+    if (!nomsix && IwxBE::pciFamily(pa->pa_tag->configRead16(kIOPCIConfigDeviceID)) != IwxBE::None) {
+        for (int idx = 0; ; idx++) {
+            int itype = 0;
+            if (pa->pa_tag->getInterruptType(idx, &itype) != kIOReturnSuccess)
+                break;
+            if ((itype & kIOInterruptTypePCIMessagedX) == kIOInterruptTypePCIMessagedX) {
+                hasTrueMsix = true;
+                break;
+            }
+        }
+    }
+    sc->sc_pcitag->setProperty("AirportItlwm-HasTrueMSIX", hasTrueMsix ? 1U : 0U, 32);
+    if (hasTrueMsix) {
         sc->sc_msix = 1;
         XYLog("msix intr mode\n");
     } else
@@ -23940,9 +23966,11 @@ iwx_attach(struct iwx_softc *sc, struct pci_attach_args *pa)
             )
         {
             msiIntrIndex = index;
+            sc->sc_pcitag->setProperty("AirportItlwm-MatchedIntrType", (uint32_t)interruptType, 32);
             break;
         }
     }
+    sc->sc_pcitag->setProperty("AirportItlwm-MSIXMode", (uint32_t)sc->sc_msix, 32);
     if (msiIntrIndex == -1) {
         XYLogE("%s: can't find MSI interrupt controller\n", DEVNAME(sc));
         return false;
