@@ -1548,6 +1548,14 @@ iwx_ctxt_info_gen3_init(struct iwx_softc *sc, const struct iwx_fw_sects *fws)
     iwx_set_ltr(sc);
     
     if (sc->sc_device_family >= IWX_DEVICE_FAMILY_BZ) {
+        if (iwx_nic_lock(sc)) {
+            uint32_t wfpm = iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG);
+            sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlBefore", wfpm, 32);
+            iwx_write_umac_prph(sc, IWX_WFPM_CTRL_REG, wfpm | 0x80000000);
+            uint32_t wfpm_after = iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG);
+            sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlAfter", wfpm_after, 32);
+            iwx_nic_unlock(sc);
+        }
         IWX_WRITE(sc, IWX_CSR_FUNC_SCRATCH, IWX_CSR_FUNC_SCRATCH_INIT_VALUE);
         IWX_SETBITS(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_ROM_START);
     } else {
@@ -3545,7 +3553,7 @@ iwx_apm_init(struct iwx_softc *sc)
      */
     if (sc->sc_device_family >= IWX_DEVICE_FAMILY_BZ) {
         IWX_SETBITS(sc, IWX_CSR_GP_CNTRL,
-                    IWX_CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY |
+                    IWX_CSR_GP_CNTRL_REG_FLAG_BZ_MAC_ACCESS_REQ |
                     IWX_CSR_GP_CNTRL_REG_FLAG_MAC_INIT);
         ready = IWX_CSR_GP_CNTRL_REG_FLAG_MAC_STATUS;
     } else {
