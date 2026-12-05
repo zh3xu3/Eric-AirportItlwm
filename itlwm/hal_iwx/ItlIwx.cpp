@@ -1549,11 +1549,14 @@ iwx_ctxt_info_gen3_init(struct iwx_softc *sc, const struct iwx_fw_sects *fws)
     
     if (sc->sc_device_family >= IWX_DEVICE_FAMILY_BZ) {
         if (iwx_nic_lock(sc)) {
-            uint32_t wfpm = iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG);
-            sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlBefore", wfpm, 32);
-            iwx_write_umac_prph(sc, IWX_WFPM_CTRL_REG, wfpm | 0x80000000);
-            uint32_t wfpm_after = iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG);
-            sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlAfter", wfpm_after, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlBefore",
+                iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG), 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlDirect",
+                iwx_read_prph(sc, IWX_WFPM_CTRL_REG), 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-WFPMOTPUmac",
+                iwx_read_umac_prph(sc, IWX_WFPM_OTP_CFG1_ADDR), 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-HWIFConfig",
+                IWX_READ(sc, IWX_CSR_HW_IF_CONFIG_REG), 32);
             iwx_nic_unlock(sc);
         }
         IWX_WRITE(sc, IWX_CSR_FUNC_SCRATCH, IWX_CSR_FUNC_SCRATCH_INIT_VALUE);
@@ -1753,7 +1756,7 @@ iwx_read_firmware(struct iwx_softc *sc)
         if (!iwx_nic_lock(sc))
             return EBUSY;
         uint32_t control = iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG);
-        iwx_write_umac_prph(sc, IWX_WFPM_CTRL_REG, control | 0x80000000);
+        sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlReadFw", control, 32);
         uint32_t cnvi = iwx_read_prph(sc, IWX_CNVI_AUX_MISC_CHIP);
         step = IwxBE::bzStep(mac, cnvi);
         if (!CSR_HW_RFID_TYPE(sc->sc_hw_rf_id)) {
@@ -23814,6 +23817,14 @@ iwx_preinit(struct iwx_softc *sc)
         return 0;
     }
     
+    if (sc->sc_device_family >= IWX_DEVICE_FAMILY_BZ && iwx_nic_lock(sc)) {
+        uint32_t wfpm_p = iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG);
+        sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlProbeBefore", wfpm_p, 32);
+        iwx_write_umac_prph(sc, IWX_WFPM_CTRL_REG, wfpm_p | 0x80000000);
+        sc->sc_pcitag->setProperty("AirportItlwm-WFPMCtrlProbeAfter",
+            iwx_read_umac_prph(sc, IWX_WFPM_CTRL_REG), 32);
+        iwx_nic_unlock(sc);
+    }
     sc->sc_pcitag->setProperty("AirportItlwm-StartupStage", "start-hardware");
     err = iwx_start_hw(sc);
     if (err) {
