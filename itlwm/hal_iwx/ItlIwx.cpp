@@ -5865,8 +5865,14 @@ iwx_load_firmware(struct iwx_softc *sc)
             XYLog("UMAC PC: 0x%x, LMAC PC: 0x%x\n", upc, lpc);
             XYLog("INT csr=0x%x fh=0x%x msix_fh=0x%x msix_hw=0x%x\n",
                   csr_int, fh_int, msix_fh, msix_hw);
+            sc->sc_pcitag->setProperty("AirportItlwm-RawHWRev", IWX_READ(sc, IWX_CSR_HW_REV), 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-GPCntrl", IWX_READ(sc, IWX_CSR_GP_CNTRL), 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-FuncScratch", IWX_READ(sc, IWX_CSR_FUNC_SCRATCH), 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-ErrorPtrUm", sc->sc_uc.uc_umac_error_event_table, 32);
+            sc->sc_pcitag->setProperty("AirportItlwm-ErrorPtrLm", sc->sc_uc.uc_lmac_error_event_table[0], 32);
             iwx_nic_unlock(sc);
         }
+        iwx_nic_error(sc);
         iwx_ctxt_info_free_paging(sc);
         XYLog("%s: could not load firmware\n", DEVNAME(sc));
     }
